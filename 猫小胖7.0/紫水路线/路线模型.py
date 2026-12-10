@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""261210 AMD#1. Five distinct gathering point IDs per circuit. Python 3.8+."""
+"""261210 AMD#2. Five distinct gathering point IDs per circuit. Python 3.8+."""
 import csv,itertools,json,math,random,statistics,argparse
 from pathlib import Path
 from datetime import date,timedelta
@@ -12,6 +12,7 @@ def save(name,cols,rows):
 ap=argparse.ArgumentParser()
 for name,value in [('speed',20),('detour',1.15),('interaction',3.5),('hit',3),('cast',1.5),('prob',.05),('bounty',3)]:
     ap.add_argument('--'+name,type=float,default=value)
+ap.add_argument('--skill-only', action='store_true', help='Skip market data export')
 a=ap.parse_args()
 assert a.speed>0 and a.detour>=1 and min(a.interaction,a.hit,a.cast)>0 and 0<=a.prob<=1
 points=json.loads((root/'原始点位.json').read_text(encoding='utf8'))
@@ -66,8 +67,9 @@ for mat in catalog:
 save('五点闭环','材料 顺序 节点ID 世界X 高度Y 世界Z 到下一点直距 飞行秒',paths)
 save('技能策略','材料 技能集 用法 件每小时',model)
 save('路线效率','材料 旧版件每小时 新版件每小时 增幅',([n,x,y,y/x-1] for n,(x,y) in rates.items()))
-market=[r for r in read(root.parent/'分服逐日.csv') if r['世界']=='紫水栈桥']
-save('紫水日行情','材料 日期 笔数 件数 成交额 加权单价',([r[k] for k in ('名称','日期','笔数','件数','总额','加权价')] for r in market))
+if not a.skill_only:
+    market=[r for r in read(root.parent/'分服逐日.csv') if r['世界']=='紫水栈桥']
+    save('紫水日行情','材料 日期 笔数 件数 成交额 加权单价',([r[k] for k in ('名称','日期','笔数','件数','总额','加权价')] for r in market))
 print('钌金矿',rates['钌金矿'],[r for r in paths if r[0]=='钌金矿'])
 
 
