@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""261210 AMD#2. Five distinct gathering point IDs per circuit. Python 3.8+."""
+"""261213 AMD#3. Five distinct gathering point IDs per circuit. Python 3.8+."""
 import csv,itertools,json,math,random,statistics,argparse
 from pathlib import Path
 from datetime import date,timedelta
@@ -13,6 +13,7 @@ ap=argparse.ArgumentParser()
 for name,value in [('speed',20),('detour',1.15),('interaction',3.5),('hit',3),('cast',1.5),('prob',.05),('bounty',3)]:
     ap.add_argument('--'+name,type=float,default=value)
 ap.add_argument('--skill-only', action='store_true', help='Skip market data export')
+ap.add_argument('--balance', action='store_true', help='Sweep Revisit rates for ruthenium ore')
 a=ap.parse_args()
 assert a.speed>0 and a.detour>=1 and min(a.interaction,a.hit,a.cast)>0 and 0<=a.prob<=1
 points=json.loads((root/'原始点位.json').read_text(encoding='utf8'))
@@ -27,9 +28,9 @@ def route(base):
     paths=((group[0],)+tail for group in itertools.combinations(sorted(ids),5) for tail in itertools.permutations(group[1:]))
     path=min(paths,key=lambda path:sum(dist[i,path[(k+1)%5]] for k,i in enumerate(path)))
     return [(i,med[i],dist[i,path[(k+1)%5]]) for k,i in enumerate(path)]
-def cycle(legs,p,policy,restore=True,detail=False):
+def cycle(legs,p,policy,restore=True,detail=False,seed=710):
     # Equal seeded events per original node across all policies; time-average after warmup.
-    rng=random.Random(710); gp=900; elapsed=items=0; carry=0
+    rng=random.Random(seed); gp=900; elapsed=items=0; carry=0
     for k in range(6000):
         if k==1000:elapsed=items=0
         travel=legs[k%5]
@@ -80,3 +81,34 @@ for probability in sorted({0, .025, .05, .075, .10, a.prob}):
         rate, seconds, count = cycle(ore_legs, probability, policy, detail=True)
         curve.append([probability, policy, rate, seconds, count])
 save('钌金矿触发曲线', '触发率 策略 件每小时 平均圈秒 平均圈件数', curve)
+
+# 同一批随机数用于各档触发率和两种策略，按独立种子复核波动。
+def balance_sweep(legs):
+    baseline = cycle(legs, 0, '普采')
+    skilled = cycle(legs, 0, '单击')
+    results = []
+    for step in range(101):
+        probability = step / 1000
+        trials = []
+        for seed in range(711, 723):
+            basic = cycle(legs, probability, '普采', seed=seed)
+            active = cycle(legs, probability, '单击', seed=seed)
+            trials.append((basic, active))
+        ordinary = statistics.mean(pair[0] for pair in trials)
+        boosted = statistics.mean(pair[1] for pair in trials)
+        gains = [pair[1] / skilled - 1 for pair in trials]
+        basic_gain = ordinary / baseline - 1
+        active_gain = boosted / skilled - 1
+        gap = boosted / ordinary - 1
+        passed = basic_gain <= .05 and .10 <= active_gain <= .15 and gap <= .55
+        hits = sum(b / baseline <= 1.05 and 1.10 <= x / skilled <= 1.15
+                   and x / b <= 1.55 for b, x in trials)
+        results.append([probability, ordinary, boosted, basic_gain, active_gain, gap,
+                        min(gains), max(gains), hits, passed])
+    save('触发率反推', '触发率 普采均产 单击均产 普采增幅 单击增幅 策略优势 单击最低增幅 单击最高增幅 达标种子数 均值达标', results)
+    print('均值达标档位', [r[0] for r in results if r[-1]])
+    print('全部种子达标', [r[0] for r in results if r[-2] == 12])
+
+
+if a.balance:
+    balance_sweep(ore_legs)
