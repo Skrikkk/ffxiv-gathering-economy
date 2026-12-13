@@ -1,4 +1,4 @@
-"""261213 AMD#2. Compare rankings before looking up target-day prices."""
+"""261213 AMD#3. Compare rankings before looking up target-day prices."""
 from collections import defaultdict
 import csv
 from pathlib import Path
@@ -64,8 +64,8 @@ for day, quotes in sorted(by_day.items()):
     for rank in rankings:
         row.extend([rank[0], income[rank[0]], best in rank[:3], income[best] - income[rank[0]]])
     results.append(row)
-write('每日候选.csv', '日期 材料 模拟时产 昨日预计毛收入 昨日排名 三日预计毛收入 三日排名', selections)
-write('选材收益对照.csv', '日期 候选数 事后最佳 最高毛收入 昨日首选 昨日首选毛收入 昨日前三命中 昨日少赚 三日首选 三日首选毛收入 三日前三命中 三日少赚', results)
+write('每日候选.csv', '开服日 材料 模拟时产 昨日预计毛收入 昨日排名 三日预计毛收入 三日排名', selections)
+write('选材收益对照.csv', '开服日 候选数 事后最佳 最高毛收入 昨日首选 昨日首选毛收入 昨日前三命中 昨日少赚 三日首选 三日首选毛收入 三日前三命中 三日少赚', results)
 if not results:
     raise ValueError('没有可核验的完整交易日')
 print('可比天数', len(results), '候选', sum(r[1] for r in results))

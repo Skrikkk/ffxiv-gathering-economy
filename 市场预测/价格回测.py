@@ -1,4 +1,4 @@
-"""261213 AMD#2. Purple Water market screen, using only preceding calendar days."""
+"""261213 AMD#3. Purple Water market screen, using only preceding calendar days."""
 import csv
 import gzip
 from collections import Counter, defaultdict
@@ -8,7 +8,7 @@ from pathlib import Path
 folder = Path(__file__).resolve().parent
 source = folder.parent / '猫小胖7.0'
 start = date(2024, 9, 27)
-first = start + timedelta(days=7)
+first = start + timedelta(days=1)
 end = date(2024, 10, 26)
 trades = defaultdict(Counter)
 counts = Counter()
@@ -19,7 +19,8 @@ def write(name, header, rows):
     with (folder / name).open('w', encoding='utf-8-sig', newline='') as f:
         writer = csv.writer(f)
         writer.writerow(header.split())
-        writer.writerows(rows)
+        for row in rows:
+            writer.writerow([f'D{(v-start).days+1:02}' if isinstance(v,date) else v for v in row])
 
 
 def midpoint(book):
@@ -44,7 +45,7 @@ with gzip.open(source / '成交明细.csv.gz', 'rt', encoding='utf-8-sig') as f:
             audit['无效'] += 1
             continue
         if day < first:
-            audit['首周'] += 1
+            audit['首日'] += 1
             continue
         if int(trade['HQ']):
             audit['HQ'] += 1
@@ -62,8 +63,18 @@ for key, book in sorted(trades.items()):
     low = sum(n for p, n in book.items() if 10 * p < 7 * price)
     values[key] = price
     daily.append([*key, counts[key], qty, price, avg, low, low / qty, min(book), sum(n for p,n in book.items() if p < 350) if key[0] == "钌金矿" else ""])
-write('成交量核查.csv', '材料 日期 笔数 件数 件数加权中位价 加权均价 低于中位价七成件数 低价件数占比 最低价 钌金矿低于350件数', daily)
-print(audit, sum(counts.values()))
+write('成交量核查.csv', '材料 开服日 笔数 件数 件数加权中位价 加权均价 低于中位价七成件数 低价件数占比 最低价 钌金矿低于350件数', daily)
+print(audit, sum(counts.values()), sum(r[3] for r in daily))
+
+# Descriptive series only. Keep the original chart's unit-weighted means.
+trend = []
+for i in range(4, 11):
+    day = start + timedelta(days=i)
+    books = [trades['钌金矿', day - timedelta(days=j)] for j in range(4)]
+    def average(group):
+        return sum(p*n for b in group for p,n in b.items()) / sum(sum(b.values()) for b in group)
+    trend.append([day, average(books[:1]), average(books[1:2]), average(books[1:])])
+write('钌金矿趋势.csv', '开服日 当日成交均价 昨日价基准 前三天量加权预测', trend)
 with (source / '紫水路线/路线效率.csv').open(encoding='utf-8-sig') as f:
     items = [r['材料'] for r in csv.DictReader(f)]
 
