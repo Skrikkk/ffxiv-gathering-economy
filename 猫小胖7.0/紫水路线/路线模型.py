@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""261213 AMD#3. Five distinct gathering point IDs per circuit. Python 3.8+."""
+"""261213 AMD#4. Five distinct gathering point IDs per circuit. Python 3.8+."""
 import csv,itertools,json,math,random,statistics,argparse
 from pathlib import Path
 from datetime import date,timedelta
@@ -28,11 +28,12 @@ def route(base):
     paths=((group[0],)+tail for group in itertools.combinations(sorted(ids),5) for tail in itertools.permutations(group[1:]))
     path=min(paths,key=lambda path:sum(dist[i,path[(k+1)%5]] for k,i in enumerate(path)))
     return [(i,med[i],dist[i,path[(k+1)%5]]) for k,i in enumerate(path)]
-def cycle(legs,p,policy,restore=True,detail=False,seed=710):
+def cycle(legs,p,policy,restore=True,detail=False,seed=710,target=None):
     # Equal seeded events per original node across all policies; time-average after warmup.
     rng=random.Random(seed); gp=900; elapsed=items=0; carry=0
     for k in range(6000):
-        if k==1000:elapsed=items=0
+        if target is None and k == 1000:
+            elapsed = items = 0
         travel=legs[k%5]
         outside=travel+a.interaction
         carry+=outside
@@ -49,6 +50,8 @@ def cycle(legs,p,policy,restore=True,detail=False,seed=710):
                 if policy in ('单击','组合') and gp>=100:
                     gp-=100;gain+=a.bounty;elapsed+=a.cast
                 items+=gain;elapsed+=a.hit;gp=min(900,gp+6)
+                if target is not None and items >= target:
+                    return elapsed
     return (items*3600/elapsed,elapsed/1000,items/1000) if detail else items*3600/elapsed
 paths=[]; model=[]; rates={}
 for mat in catalog:
@@ -112,3 +115,16 @@ def balance_sweep(legs):
 
 if a.balance:
     balance_sweep(ore_legs)
+
+
+# Start each short session at full GP and count time until the target hit.
+if a.balance:
+    sessions = []
+    for probability in [0, .028, .05]:
+        for policy in ['普采', '单击']:
+            seconds = sorted(cycle(ore_legs, probability, policy, seed=seed, target=100)
+                             for seed in range(1000, 2000))
+            sessions.append([probability, policy, statistics.mean(seconds),
+                             statistics.median(seconds), seconds[899],
+                             sum(t <= 540 for t in seconds) / len(seconds)])
+    save('百件耗时', '触发率 策略 平均秒 中位秒 P90秒 九分钟内完成比例', sessions)

@@ -1,7 +1,6 @@
-"""261213 AMD#1. Compare rankings before looking up target-day prices."""
+"""261213 AMD#2. Compare rankings before looking up target-day prices."""
 from collections import defaultdict
 import csv
-from datetime import date, timedelta
 from pathlib import Path
 from statistics import median, mean
 
@@ -22,7 +21,7 @@ def write(name, header, rows):
 
 
 def wape(group, column):
-    actual = [float(r['当日成交均价']) for r in group]
+    actual = [float(r['当日中位价']) for r in group]
     errors = [abs(float(r[column]) - x) for r, x in zip(group, actual)]
     return sum(errors) / sum(actual)
 
@@ -32,28 +31,30 @@ groups = []
 for column in ['目标日', '材料']:
     grouped = defaultdict(list)
     for row in prices:
+        if not row["当日中位价"]:
+            continue
         grouped[row[column]].append(row)
     for key, group in sorted(grouped.items()):
-        groups.append([column, key, len(group), wape(group, '昨日价基准'), wape(group, '前三天量加权预测')])
+        groups.append([column, key, len(group), wape(group, '昨日中位价'), wape(group, '三日中位价')])
 write('分组误差.csv', '分组 对象 材料日 昨日WAPE 三日WAPE', groups)
 
 rates = {r['材料']: float(r['新版件每小时']) for r in read(route / '路线效率.csv')}
-history = {(r['材料'], date.fromisoformat(r['日期'])): r for r in read(route / '紫水日行情.csv')}
+by_day = defaultdict(dict)
+for row in prices:
+    by_day[row['目标日']][row['材料']] = row
 results = []
-for day in sorted({d for _, d in history})[3:]:
+selections = []
+for day, quotes in sorted(by_day.items()):
     candidates = {}
-    for name, rate in rates.items():
-        prior = [history.get((name, day - timedelta(days=n))) for n in (1, 2, 3)]
-        if not all(prior):
-            continue
-        units = [int(r['件数']) for r in prior]
-        if min(units) <= 0 or median(units) < 100:
-            continue
-        yesterday = float(prior[0]['加权单价'])
-        weighted = sum(int(r['成交额']) for r in prior) / sum(units)
-        candidates[name] = (yesterday * rate, weighted * rate)
+    for name, row in quotes.items():
+        candidates[name] = (float(row['昨日中位价']) * rates[name],
+                            float(row['三日中位价']) * rates[name])
     rankings = [sorted(candidates, key=lambda n: (-candidates[n][i], n)) for i in (0, 1)]
-    actual = {n: history.get((n, day), {}).get('加权单价') for n in candidates}
+    for name in rankings[0]:
+        yesterday, pooled = candidates[name]
+        selections.append([day, name, rates[name], yesterday, rankings[0].index(name)+1,
+                           pooled, rankings[1].index(name)+1])
+    actual = {n: quotes[n]['当日中位价'] for n in candidates}
     if not candidates or not all(actual.values()):
         print('缺少可比成交，跳过整日', day)
         continue
@@ -63,6 +64,7 @@ for day in sorted({d for _, d in history})[3:]:
     for rank in rankings:
         row.extend([rank[0], income[rank[0]], best in rank[:3], income[best] - income[rank[0]]])
     results.append(row)
+write('每日候选.csv', '日期 材料 模拟时产 昨日预计毛收入 昨日排名 三日预计毛收入 三日排名', selections)
 write('选材收益对照.csv', '日期 候选数 事后最佳 最高毛收入 昨日首选 昨日首选毛收入 昨日前三命中 昨日少赚 三日首选 三日首选毛收入 三日前三命中 三日少赚', results)
 if not results:
     raise ValueError('没有可核验的完整交易日')

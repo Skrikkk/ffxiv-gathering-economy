@@ -1,8 +1,7 @@
-"""Rebuild the Purple Water rolling backtest from daily sales and simulated rates."""
+"""261213 AMD#2. Rebuild the Purple Water rolling backtest from daily sales and simulated rates."""
 import csv
 from datetime import date, timedelta
 from pathlib import Path
-from statistics import median
 
 ROOT = Path(__file__).resolve().parents[1] / "猫小胖7.0" / "紫水路线"
 
@@ -11,19 +10,30 @@ def read(name):
         return list(csv.DictReader(f))
 
 rates = {r["材料"]: float(r["新版件每小时"]) for r in read("路线效率.csv")}
-history = {(r["材料"], date.fromisoformat(r["日期"])): r for r in read("紫水日行情.csv")}
-dates = sorted({day for _, day in history})
+folder = ROOT.parents[1] / '市场预测'
+with (folder / '成交量核查.csv').open(encoding='utf-8-sig') as source:
+    history = {(r['材料'], date.fromisoformat(r['日期'])): r for r in csv.DictReader(source)}
+with (folder / '逐日价格预测.csv').open(encoding='utf-8-sig') as source:
+    forecast = {(r['材料'], date.fromisoformat(r['目标日'])): float(r['三日中位价'])
+                for r in csv.DictReader(source)}
+dates = sorted({d for _, d in history})
 output = []
-for day in dates[3:]:
+for day in dates[5:]:
     candidates = []
     for name, rate in rates.items():
-        prior = [history[name, day - timedelta(days=n)] for n in (1, 2, 3)]
-        units = [int(r["件数"]) for r in prior]
-        if min(units) == 0 or median(units) < 100:
+        prior = [history.get((name, day - timedelta(days=n))) for n in range(1, 6)]
+        if not all(prior) or any(int(r['件数']) < 1000 or int(r['笔数']) < 20 for r in prior):
             continue
-        price = sum(int(r["成交额"]) for r in prior) / sum(units)
-        actual = history[name, day]["加权单价"]
-        candidates.append((name, price * rate, float(actual) * rate if actual else 0))
+        prices = [int(r['件数加权中位价']) for r in prior]
+        if max(prices) * 10 > min(prices) * 13:
+            continue
+        actual = history.get((name, day))
+        if not actual:
+            candidates = []
+            break
+        candidates.append((name, forecast[name,day] * rate, int(actual['件数加权中位价']) * rate))
+    if not candidates:
+        continue
     candidates.sort(key=lambda r: (-r[1], r[0]))
     winner = max(candidates, key=lambda r: r[2])
     output.append((day, candidates[0][0], winner[0], winner in candidates[:3]))

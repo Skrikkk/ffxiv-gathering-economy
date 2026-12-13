@@ -1,4 +1,4 @@
-"""261213 AMD#1. Render the two case studies using an installed CJK font."""
+"""261213 AMD#2. Render the two case studies using an installed CJK font."""
 import argparse
 import csv
 from pathlib import Path
@@ -35,24 +35,23 @@ for ax in (market, skill):
     ax.grid(axis='y', color='#dae2e7')
     ax.set_axisbelow(True)
 for ax, title, sub in [
-    (market, '钌金矿价格预测', '紫水栈桥  ·  2024 年 10 月 1–7 日  ·  Gil / 件'),
+    (market, '钌金矿低价成交占比', '紫水栈桥  ·  2024 年 10 月 19–25 日  ·  按件数统计'),
     (skill, 'Revisit 对采集效率的影响', '触发率为模拟输入  ·  各策略相对零触发的增幅  ·  12 组均值')
 ]:
     x = ax.get_position().x0
     fig.text(x, .91, title, fontsize=17)
     fig.text(x, .83, sub, fontsize=11)
 
-prices = {r['目标日']: r for r in read('市场预测/逐日价格预测.csv') if r['材料'] == '钌金矿'}
-week = [prices[f'2024-10-{day:02}'] for day in range(1, 8)]
-for key, label, color, style in [
-    ('当日成交均价', '成交均价', ink, '-'), ('昨日价基准', '昨日价', green, '--'),
-    ('前三天量加权预测', '三日加权价', gold, ':')
-]:
-    market.plot(range(1, 8), [float(r[key]) for r in week], ls=style, color=color,
-                lw=2.4, marker='o', ms=4, label=label)
-market.set_xticks(range(1, 8), [f'{day}日' for day in range(1, 8)])
-market.set_yticks([800, 1200, 1600, 2000, 2400])
-
+prices = {r['日期']: r for r in read('市场预测/成交量核查.csv') if r['材料'] == '钌金矿'}
+days = list(range(19, 26))
+week = [prices[f'2024-10-{day:02}'] for day in days]
+shares = [100 * int(r['钌金矿低于350件数']) / int(r['件数']) for r in week]
+market.bar(days, shares, color=[ink] * 6 + [gold], width=.62, label='单价低于 350 Gil 的件数占当日总件数的比例')
+market.set_xticks(days, [f'{day}日' for day in days])
+market.set_ylim(0, 92)
+market.set_yticks([0,20,40,60,80], ['0%','20%','40%','60%','80%'])
+for i in (2, 6):
+    market.text(days[i], shares[i]+4, f"{int(week[i]['钌金矿低于350件数']):,} 件", ha='center', color=ink)
 rates = read('猫小胖7.0/紫水路线/触发率反推.csv')
 points = [r for r in rates if float(r['触发率']) in (0, .025, .05, .075, .10)]
 for key, label, color in [('单击增幅', '单击增产', green), ('普采增幅', '普通采集', ink)]:
